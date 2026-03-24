@@ -7,6 +7,8 @@
     
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
     
     <style>
         :root {
@@ -28,7 +30,7 @@
         .nav-links div { padding: 15px 12px; border-radius: 10px; margin-bottom: 8px; cursor: pointer; display: flex; align-items: center; gap: 15px; transition: 0.3s; border-bottom: none !important; }
         .nav-links div:hover { background: rgba(220, 20, 60, 0.1); color: var(--primary); }
 
-        .banner-container { width: 65%; margin: 20px auto; height: 320px; border-radius: 20px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.6); border: 1px solid #333; }
+        .banner-container { width: 90%; margin: 20px auto; height: 220px; border-radius: 20px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.6); border: 1px solid #333; }
         .banner-slide { position: absolute; inset: 0; opacity: 0; transition: 0.8s ease-in-out; background-size: cover; background-position: center; display: flex; align-items: flex-end; padding: 20px; text-decoration: none; cursor: pointer; }
         .banner-slide.active { opacity: 1; }
         .banner-slide::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); }
@@ -58,7 +60,6 @@
         .vip-close { position: absolute; top: 20px; right: 20px; color: #555; font-size: 1.3rem; cursor: pointer; transition: 0.3s; }
         .vip-close:hover { color: #fff; }
 
-        /* Premium Coming Soon Popup Styling */
         #cs-popup-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(12px); z-index: 7000; display: none; align-items: center; justify-content: center; padding: 20px; }
         .cs-card { background: linear-gradient(145deg, #1a1a1a, #050505); border: 1px solid rgba(220, 20, 60, 0.3); border-radius: 25px; width: 100%; max-width: 320px; text-align: center; padding: 35px 20px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.9); animation: popupScale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
         @keyframes popupScale { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -163,7 +164,7 @@
 
     <header>
         <i class="fas fa-bars" onclick="toggleSidebar()" style="cursor:pointer; font-size: 1.2rem;"></i>
-        <div class="logo">DP TV <span></span></div>
+        <div class="logo">DP TV</div>
         <i class="fas fa-search" onclick="showPage('search-page')" style="cursor:pointer; font-size: 1.2rem;"></i>
     </header>
 
@@ -267,252 +268,193 @@
     </nav>
 
     <script>
+        // --- Firebase Setup ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyAsir8y7R07KvNt17cRtZEGP6r3kWFexJ8",
+            authDomain: "dp-tv-9ae4b.firebaseapp.com",
+            projectId: "dp-tv-9ae4b",
+            storageBucket: "dp-tv-9ae4b.firebasestorage.app",
+            messagingSenderId: "705208335372",
+            appId: "1:705208335372:web:7ea418844a36942a508229",
+            databaseURL: "https://dp-tv-9ae4b-default-rtdb.firebaseio.com/" 
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // --- State ---
         const ADMIN_EMAIL = "itsdpbhai@gmail.com";
         let user = JSON.parse(localStorage.getItem('sw_user')) || { email: '', membership: 'FREE', isAdmin: false, expiry: null };
-        let stories = JSON.parse(localStorage.getItem('sw_stories')) || [];
-        let episodes = JSON.parse(localStorage.getItem('sw_episodes')) || [];
-        let settings = JSON.parse(localStorage.getItem('sw_settings')) || { qr: 'https://via.placeholder.com/200?text=QR+Code', price: '₹99' };
-        let requests = JSON.parse(localStorage.getItem('sw_requests')) || [];
+        let stories = [], episodes = [], requests = [], settings = { qr: '', price: '₹99' }, allUsers = {};
         let hlsPlayer = null, bannerTimer = null, currentSlideIndex = 0;
 
-        const video = document.getElementById('video-player'), seekbar = document.getElementById('seekbar'), 
-              currentTimeEl = document.getElementById('current-time'), durationTimeEl = document.getElementById('duration-time'), 
+        const video = document.getElementById('video-player'), 
+              seekbar = document.getElementById('seekbar'), 
+              currentTimeEl = document.getElementById('current-time'), 
+              durationTimeEl = document.getElementById('duration-time'), 
               playPauseBtn = document.getElementById('play-pause-btn');
 
-        // Check for Membership Expiry on load
-        function checkExpiryStatus() {
-            if(user.email && user.membership === 'VIP' && !user.isAdmin) {
-                if(user.expiry && new Date().getTime() > user.expiry) {
-                    alert("आपकी मेंबरशिप समाप्त हो गई है!");
-                    user.membership = 'FREE';
-                    user.expiry = null;
-                    localStorage.setItem('sw_user', JSON.stringify(user));
-                    const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
-                    if(allUsers[user.email]) {
-                        allUsers[user.email].membership = 'FREE';
-                        allUsers[user.email].expiry = null;
-                        localStorage.setItem('sw_all_users', JSON.stringify(allUsers));
+        // --- Sync Data ---
+        function syncData() {
+            db.ref('stories').on('value', snap => {
+                stories = snap.val() ? Object.values(snap.val()) : [];
+                render();
+            });
+            db.ref('episodes').on('value', snap => {
+                episodes = snap.val() ? Object.values(snap.val()) : [];
+                renderAdminEpisodes();
+            });
+            db.ref('requests').on('value', snap => {
+                requests = snap.val() ? Object.values(snap.val()) : [];
+                render();
+            });
+            db.ref('settings').on('value', snap => {
+                if(snap.val()) { settings = snap.val(); render(); }
+            });
+            db.ref('users').on('value', snap => {
+                allUsers = snap.val() || {};
+                if(user.email) {
+                    const uPath = user.email.replace(/\./g, ',');
+                    if(allUsers[uPath]) {
+                        user.membership = allUsers[uPath].membership;
+                        user.expiry = allUsers[uPath].expiry;
+                        localStorage.setItem('sw_user', JSON.stringify(user));
                     }
                 }
-            }
+                checkExpiryStatus();
+                render();
+            });
         }
-        checkExpiryStatus();
 
-        // Logic for swipe gestures and control visibility
-        let touchStartY = 0;
-        document.getElementById('video-modal').addEventListener('touchstart', e => { touchStartY = e.changedTouches[0].screenY; });
-        document.getElementById('video-modal').addEventListener('touchend', e => { if (Math.abs(touchStartY - e.changedTouches[0].screenY) > 100) (touchStartY - e.changedTouches[0].screenY > 0) ? jumpEpisode(1) : jumpEpisode(-1); });
-
-        document.getElementById('video-modal').addEventListener('click', (e) => {
-            const overlay = document.querySelector('.player-overlay');
-            const closeBtn = document.querySelector('.video-close-btn');
-            if (e.target.id === 'video-modal' || e.target.id === 'video-player') {
-                overlay.classList.toggle('hidden');
-                closeBtn.classList.toggle('hidden');
-            }
-        });
-
+        // --- Core Functions ---
         function performLogin() {
             const email = document.getElementById('user-email-input').value;
-            if(!email.includes('@')) return alert("Enter valid email");
-            
-            let existingMembership = 'FREE';
-            let existingExpiry = null;
-            const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
-            if(allUsers[email]) {
-                existingMembership = allUsers[email].membership;
-                existingExpiry = allUsers[email].expiry;
-            }
-            
-            user = { email, membership: (email === ADMIN_EMAIL ? 'VIP' : existingMembership), isAdmin: (email === ADMIN_EMAIL), expiry: existingExpiry };
-            localStorage.setItem('sw_user', JSON.stringify(user));
-            location.reload();
-        }
-
-        function logout() { localStorage.removeItem('sw_user'); location.reload(); }
-        function openLogin() { document.getElementById('login-overlay').style.display='flex'; }
-        function closeLogin() { document.getElementById('login-overlay').style.display='none'; }
-        function closeVipPopup() { document.getElementById('vip-popup-overlay').style.display = 'none'; }
-        
-        // Added Coming Soon Close function
-        function closeCsPopup() { document.getElementById('cs-popup-overlay').style.display = 'none'; }
-        
-        function goToMembership() { closeVipPopup(); showPage('membership'); }
-
-        function requestMembership() {
-            if(!user.email) return openLogin();
-            if(user.membership === 'VIP') return alert("Already VIP!");
-            
-            if(!requests.find(r => r.email === user.email)) {
-                requests.push({ email: user.email, time: new Date().toLocaleString() });
-                localStorage.setItem('sw_requests', JSON.stringify(requests));
-                render(); 
-            }
-            window.open('https://t.me/The_Story_Seller');
-        }
-
-        function approveMember(email) {
-            if(confirm("Approve 30 Days membership for " + email + "?")) {
-                const expiryDate = new Date().getTime() + (30 * 24 * 60 * 60 * 1000); // 30 Days from now
-                const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
-                allUsers[email] = { membership: 'VIP', expiry: expiryDate };
-                localStorage.setItem('sw_all_users', JSON.stringify(allUsers));
-
-                if(user.email === email) { 
-                    user.membership = 'VIP'; 
-                    user.expiry = expiryDate;
-                    localStorage.setItem('sw_user', JSON.stringify(user)); 
-                }
-
-                requests = requests.filter(r => r.email !== email);
-                localStorage.setItem('sw_requests', JSON.stringify(requests));
-                render();
-                alert(email + " is now a VIP Member for 30 days!");
-            }
-        }
-
-        function cancelMembership(email) {
-            if(confirm("Cancel membership for " + email + "?")) {
-                const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
-                if(allUsers[email]) {
-                    allUsers[email].membership = 'FREE';
-                    allUsers[email].expiry = null;
-                    localStorage.setItem('sw_all_users', JSON.stringify(allUsers));
-                }
-                if(user.email === email) {
-                    user.membership = 'FREE';
-                    user.expiry = null;
-                    localStorage.setItem('sw_user', JSON.stringify(user));
-                }
-                render();
-                alert("Membership cancelled for " + email);
-            }
+            if(!email.includes('@')) return alert("Valid email required");
+            const uPath = email.replace(/\./g, ',');
+            db.ref('users/' + uPath).once('value', snap => {
+                let data = snap.val() || { membership: 'FREE', expiry: null };
+                user = { email, membership: (email === ADMIN_EMAIL ? 'VIP' : data.membership), isAdmin: (email === ADMIN_EMAIL), expiry: data.expiry };
+                localStorage.setItem('sw_user', JSON.stringify(user));
+                if(!snap.val()) db.ref('users/' + uPath).set({ membership: user.membership, expiry: user.expiry });
+                location.reload();
+            });
         }
 
         function addStory() {
-            const title = document.getElementById('st-title').value;
-            const banner = document.getElementById('st-banner').value;
-            const thumb = document.getElementById('st-thumb').value;
-            const genre = document.getElementById('st-genre').value;
-            const type = document.getElementById('st-type').value;
-            if(!title || !thumb) return alert("Title and Thumb required");
-            stories.push({ id: Date.now(), title, banner: banner || thumb, thumb, genre, type });
-            save();
-        }
-
-        function editStory(id) {
-            const s = stories.find(st => st.id === id);
-            const t = prompt("Edit Title:", s.title);
-            const b = prompt("Edit Banner (Landscape URL):", s.banner);
-            const th = prompt("Edit Thumb (Horizontal URL):", s.thumb);
-            const g = prompt("Edit Category:", s.genre || "Trending");
-            if(t) { s.title = t; s.banner = b; s.thumb = th; s.genre = g; save(); }
-        }
-
-        function toggleStoryType(id) {
-            const s = stories.find(st => st.id === id);
-            if(s) { s.type = (s.type === 'PAID') ? 'FREE' : 'PAID'; save(); }
+            const title = document.getElementById('st-title').value, banner = document.getElementById('st-banner').value,
+                  thumb = document.getElementById('st-thumb').value, genre = document.getElementById('st-genre').value,
+                  type = document.getElementById('st-type').value;
+            if(!title || !thumb) return alert("Required fields missing");
+            const id = Date.now();
+            db.ref('stories/' + id).set({ id, title, banner: banner || thumb, thumb, genre, type });
         }
 
         function addEpisode() {
             const sId = document.getElementById('ep-story-id').value, t = document.getElementById('ep-title').value, u = document.getElementById('ep-url').value;
-            if(!sId || !u) return alert("Select Story and Link");
-            episodes.push({ id: Date.now(), storyId: sId, title: t, url: u });
-            save();
+            if(!sId || !u) return alert("Select story and link");
+            const id = Date.now();
+            db.ref('episodes/' + id).set({ id, storyId: sId, title: t, url: u });
         }
 
-        function save() { 
-            localStorage.setItem('sw_stories', JSON.stringify(stories)); 
-            localStorage.setItem('sw_episodes', JSON.stringify(episodes)); 
-            render(); 
-            renderAdminEpisodes(); 
+        function requestMembership() {
+            if(!user.email) return openLogin();
+            db.ref('requests/' + user.email.replace(/\./g, ',')).set({ email: user.email, time: new Date().toLocaleString() });
+            window.open('https://t.me/The_Story_Seller');
         }
 
-        function renderBanner() {
-            const cont = document.getElementById('banner-carousel'), latest = [...stories].reverse().slice(0, 5);
-            if(latest.length === 0) { 
-                cont.innerHTML = `<div class="banner-slide active" style="background-image:url('https://images.unsplash.com/photo-1614850523296-d8c1af93d400?w=800')"><div class="banner-content"><h3>प्रीमियम कहानियों का सागर</h3></div></div>`; 
-                return; 
-            }
-            cont.innerHTML = latest.map((s, i) => `
-                <div class="banner-slide ${i===0?'active':''}" style="background-image:url('${s.thumb}')" onclick="openStory(${s.id})">
-                    <div class="banner-content">
-                        <span>NEW</span>
-                        <h3>${s.title}</h3>
-                    </div>
-                </div>`).join('');
-            currentSlideIndex = 0;
-            if(bannerTimer) clearInterval(bannerTimer);
-            bannerTimer = setInterval(() => {
-                const slides = document.querySelectorAll('.banner-slide');
-                if(slides.length < 2) return;
-                slides[currentSlideIndex].classList.remove('active');
-                currentSlideIndex = (currentSlideIndex + 1) % slides.length;
-                slides[currentSlideIndex].classList.add('active');
-            }, 5000);
+        function approveMember(email) {
+            const expiry = new Date().getTime() + (30 * 24 * 60 * 60 * 1000);
+            const uPath = email.replace(/\./g, ',');
+            db.ref('users/' + uPath).update({ membership: 'VIP', expiry: expiry });
+            db.ref('requests/' + uPath).remove();
         }
 
+        function cancelMembership(email) {
+            db.ref('users/' + email.replace(/\./g, ',')).update({ membership: 'FREE', expiry: null });
+        }
+
+        function deleteStory(id) { if(confirm("Delete Story?")) db.ref('stories/' + id).remove(); }
+        function deleteEpisode(id) { if(confirm("Delete Episode?")) db.ref('episodes/' + id).remove(); }
+        
+        function saveMembershipSettings() {
+            const qr = document.getElementById('adm-qr-url').value, price = document.getElementById('adm-price').value;
+            db.ref('settings').set({ qr, price });
+        }
+
+        // --- UI Rendering ---
         function render() {
             renderBanner();
-            document.getElementById('trending-grid').innerHTML = stories.filter(s => s.genre === 'Trending').map(s => `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}; color:${s.type==='PAID'?'#000':'#fff'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`).join('');
+            document.getElementById('trending-grid').innerHTML = stories.filter(s => s.genre === 'Trending').map(s => cardHtml(s)).join('');
             const genres = ["Horror", "Action", "Romance", "Thriller"];
             document.getElementById('genre-sections').innerHTML = genres.map(g => {
                 const gs = stories.filter(s => s.genre === g);
-                return gs.length ? `<div class="section-header">${g} Stories <span>सब देखें</span></div><div class="scroll-row">${gs.map(s => `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}; color:${s.type==='PAID'?'#000':'#fff'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`).join('')}</div>` : '';
+                return gs.length ? `<div class="section-header">${g} Stories <span>सब देखें</span></div><div class="scroll-row">${gs.map(s => cardHtml(s)).join('')}</div>` : '';
             }).join('');
 
             if(user.isAdmin) {
                 document.getElementById('admin-link').style.display = 'flex';
                 document.getElementById('ep-story-id').innerHTML = stories.map(s => `<option value="${s.id}">${s.title}</option>`).join('');
-                document.getElementById('manage-stories').innerHTML = stories.map(s => `<div class="admin-item"><span>${s.title}</span><div class="admin-btns"><i class="fas ${s.type === 'PAID' ? 'fa-lock' : 'fa-lock-open'}" style="color:${s.type === 'PAID' ? 'var(--gold)' : '#555'}" onclick="toggleStoryType(${s.id})"></i><i class="fas fa-edit" onclick="editStory(${s.id})"></i><i class="fas fa-trash" onclick="if(confirm('Delete?')){stories=stories.filter(x=>x.id!=${s.id});save();}"></i></div></div>`).join('');
+                document.getElementById('manage-stories').innerHTML = stories.map(s => `<div class="admin-item"><span>${s.title}</span><div class="admin-btns"><i class="fas fa-trash" onclick="deleteStory(${s.id})"></i></div></div>`).join('');
+                document.getElementById('req-list').innerHTML = requests.map(r => `<div class="req-card"><div><b>${r.email}</b><br><small>${r.time}</small></div><i class="fas fa-check-circle" style="color:var(--gold); font-size:1.8rem;" onclick="approveMember('${r.email}')"></i></div>`).join('');
                 
-                const reqs = document.getElementById('req-list');
-                reqs.innerHTML = requests.map(r => `<div class="req-card"><div><b style="color:#fff">${r.email}</b><br><small style="color:var(--dim)">${r.time}</small></div><i class="fas fa-check-circle" style="color:var(--gold); font-size:1.8rem; cursor:pointer" onclick="approveMember('${r.email}')"></i></div>`).join('') || "<p style='color:#555; text-align:center'>No requests</p>";
-
-                const vipUsersList = document.getElementById('vip-user-list');
-                const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
                 let vipHtml = "";
-                for(let email in allUsers) {
-                    if(allUsers[email].membership === 'VIP' && email !== ADMIN_EMAIL) {
-                        const expStr = allUsers[email].expiry ? new Date(allUsers[email].expiry).toLocaleDateString() : 'N/A';
-                        vipHtml += `<div class="admin-item"><div><b>${email}</b><br><small style="color:var(--gold)">Expires: ${expStr}</small></div><i class="fas fa-times-circle" style="color:#ff4d4d; cursor:pointer" onclick="cancelMembership('${email}')"></i></div>`;
+                for(let key in allUsers) {
+                    if(allUsers[key].membership === 'VIP' && key !== ADMIN_EMAIL.replace(/\./g, ',')) {
+                        vipHtml += `<div class="admin-item"><span>${key.replace(/,/g, '.')}</span><i class="fas fa-times-circle" style="color:red" onclick="cancelMembership('${key}')"></i></div>`;
                     }
                 }
-                vipUsersList.innerHTML = vipHtml || "<p style='color:#555; text-align:center'>No VIP users</p>";
+                document.getElementById('vip-user-list').innerHTML = vipHtml || "No active VIPs";
             }
 
             document.getElementById('user-qr-display').src = settings.qr;
             document.getElementById('user-price-display').innerText = settings.price;
-
-            if(user.email) { 
-                document.getElementById('user-info-display').innerHTML = `<i class="fas fa-user-circle"></i> नमस्ते, ${user.email.split('@')[0]} (${user.membership})`; 
-                if(user.membership === 'VIP' && user.expiry) {
-                    document.getElementById('expiry-display').innerText = "समाप्ति: " + new Date(user.expiry).toLocaleDateString();
-                } else {
-                    document.getElementById('expiry-display').innerText = "";
-                }
-                document.getElementById('login-btn').style.display = 'none'; 
-                document.getElementById('logout-btn').style.display = 'flex'; 
+            if(user.email) {
+                document.getElementById('user-info-display').innerHTML = `नमस्ते, ${user.email.split('@')[0]} (${user.membership})`;
+                document.getElementById('login-btn').style.display = 'none';
+                document.getElementById('logout-btn').style.display = 'flex';
             }
         }
 
+        function cardHtml(s) {
+            return `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`;
+        }
+
+        function renderBanner() {
+            const cont = document.getElementById('banner-carousel'), latest = [...stories].reverse().slice(0, 5);
+            if(!latest.length) return;
+            cont.innerHTML = latest.map((s, i) => `<div class="banner-slide ${i===0?'active':''}" style="background-image:url('${s.thumb}')" onclick="openStory(${s.id})"><div class="banner-content"><span>NEW</span><h3>${s.title}</h3></div></div>`).join('');
+        }
+
+        function checkExpiryStatus() {
+            if(user.email && user.membership === 'VIP' && !user.isAdmin && user.expiry && new Date().getTime() > user.expiry) {
+                cancelMembership(user.email.replace(/\./g, ','));
+            }
+        }
+
+        // --- Helper & Nav ---
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); }
+        function showPage(id) { document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById(id).classList.add('active'); toggleSidebar(); }
+        function logout() { localStorage.removeItem('sw_user'); location.reload(); }
+        function openLogin() { document.getElementById('login-overlay').style.display='flex'; }
+        function closeLogin() { document.getElementById('login-overlay').style.display='none'; }
+        function closeVipPopup() { document.getElementById('vip-popup-overlay').style.display = 'none'; }
+        function closeCsPopup() { document.getElementById('cs-popup-overlay').style.display = 'none'; }
+        function goToMembership() { closeVipPopup(); showPage('membership'); }
+        
         function openStory(id) {
             const st = stories.find(s => s.id == id);
             if(st.type === 'PAID' && user.membership !== 'VIP') return document.getElementById('vip-popup-overlay').style.display = 'flex';
             const stEps = episodes.filter(e => e.storyId == id);
-            
-            // Updated: Premium Coming Soon Popup Trigger
             if(!stEps.length) return document.getElementById('cs-popup-overlay').style.display = 'flex';
-            
             document.getElementById('p-title').innerText = st.title;
             document.getElementById('video-modal').style.display = 'block';
-            document.getElementById('p-eps').innerHTML = stEps.map((e, i) => `<div class="ep-pill ${i===0?'active':''}" id="ep-pill-${i}" onclick="playSource('${e.url}', this, ${i})">${e.title || 'Part '+(i+1)}</div>`).join('');
+            document.getElementById('p-eps').innerHTML = stEps.map((e, i) => `<div class="ep-pill ${i===0?'active':''}" onclick="playSource('${e.url}', this, ${i})">${e.title || 'Part '+(i+1)}</div>`).join('');
             playSource(stEps[0].url, null, 0);
         }
 
         function playSource(url, el, index) {
             window.currentEpIndex = index;
-            if(el) { document.querySelectorAll('.ep-pill').forEach(p => p.classList.remove('active')); el.classList.add('active'); el.scrollIntoView({ behavior: 'smooth', inline: 'center' }); }
+            if(el) { document.querySelectorAll('.ep-pill').forEach(p => p.classList.remove('active')); el.classList.add('active'); }
             if (url.includes('.m3u8') && Hls.isSupported()) { if (hlsPlayer) hlsPlayer.destroy(); hlsPlayer = new Hls(); hlsPlayer.loadSource(url); hlsPlayer.attachMedia(video); hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => video.play()); } 
             else { video.src = url; video.play(); }
             playPauseBtn.className = "fas fa-pause-circle";
@@ -520,22 +462,15 @@
 
         function togglePlay() { video.paused ? (video.play(), playPauseBtn.className="fas fa-pause-circle") : (video.pause(), playPauseBtn.className="fas fa-play-circle"); }
         function jumpEpisode(d) { const p = document.querySelectorAll('.ep-pill'); let n = window.currentEpIndex + d; if(n >= 0 && n < p.length) p[n].click(); }
+        function closeVideo() { document.getElementById('video-modal').style.display='none'; video.pause(); }
+        function renderAdminEpisodes() { const sId = document.getElementById('ep-story-id').value; document.getElementById('admin-ep-list').innerHTML = episodes.filter(e => e.storyId == sId).map(e => `<div class="admin-item"><span>${e.title}</span><i class="fas fa-trash" onclick="deleteEpisode(${e.id})"></i></div>`).join('') || "No episodes"; }
+        function formatTime(s) { let m = Math.floor(s/60), sc = Math.floor(s%60); return `${m}:${sc<10?'0':''}${sc}`; }
+        
         video.ontimeupdate = () => { if(!isNaN(video.duration)) { seekbar.max = video.duration; seekbar.value = video.currentTime; currentTimeEl.innerText = formatTime(video.currentTime); durationTimeEl.innerText = formatTime(video.duration); } };
         seekbar.oninput = () => { video.currentTime = seekbar.value; };
-        function formatTime(s) { let m = Math.floor(s/60), sc = Math.floor(s%60); return `${m}:${sc<10?'0':''}${sc}`; }
-        function closeVideo() { document.getElementById('video-modal').style.display='none'; video.pause(); }
-        function showPage(id) { document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById(id).classList.add('active'); document.getElementById('sidebar').classList.remove('active'); window.scrollTo(0,0); }
-        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); }
-        function renderAdminEpisodes() { const sId = document.getElementById('ep-story-id').value; const cont = document.getElementById('admin-ep-list'); if(!sId) return; cont.innerHTML = episodes.filter(e => e.storyId == sId).map(e => `<div class="admin-item"><span>${e.title}</span><i class="fas fa-trash" onclick="episodes=episodes.filter(x=>x.id!=${e.id});save();"></i></div>`).join('') || "No episodes"; }
-        function saveMembershipSettings() { settings.qr = document.getElementById('adm-qr-url').value; settings.price = document.getElementById('adm-price').value; localStorage.setItem('sw_settings', JSON.stringify(settings)); alert("Updated!"); render(); }
 
-        function performSearch() {
-            const query = document.getElementById('search-input').value.toLowerCase();
-            const results = stories.filter(s => s.title.toLowerCase().includes(query));
-            document.getElementById('search-results').innerHTML = results.map(s => `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`).join('');
-        }
-
-        render();
+        // Start
+        syncData();
     </script>
 </body>
 </html>
