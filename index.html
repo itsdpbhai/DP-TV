@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="hi" data-theme="crimson">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DP TV | द</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg: #0b0b0b; --card: #1a1a1a; --text: #ffffff; --dim: #a0a0a0;
+            --crimson: #dc143c; --gold: #ffb400; 
+            --primary: var(--crimson);
+            --premium-gradient: linear-gradient(135deg, #dc143c, #800020);
+            --gold-gradient: linear-gradient(135deg, #ffb400, #d49500);
+        }
+
+        * { margin:0; padding:0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        body { background: var(--bg); color: var(--text); padding-bottom: 80px; overflow-x: hidden; }
+
+        header { display: flex; justify-content: space-between; align-items: center; padding: 15px; position: sticky; top:0; background: rgba(11,11,11,0.8); backdrop-filter: blur(10px); z-index: 100; border-bottom: 1px solid #222; }
+        .logo { font-size: 1.4rem; font-weight: 800; color: var(--primary); letter-spacing: 1px; }
+        
+        #sidebar { position: fixed; left: -100%; top: 0; width: 280px; height: 100%; background: var(--card); z-index: 1000; padding: 20px; transition: 0.4s cubic-bezier(0.4, 0, 0.2, 1); border-right: 1px solid #333; box-shadow: 10px 0 30px rgba(0,0,0,0.5); }
+        #sidebar.active { left: 0; }
+        .nav-links div { padding: 15px 12px; border-radius: 10px; margin-bottom: 8px; cursor: pointer; display: flex; align-items: center; gap: 15px; transition: 0.3s; border-bottom: none !important; }
+        .nav-links div:hover { background: rgba(220, 20, 60, 0.1); color: var(--primary); }
+
+        .banner-container { width: 65%; margin: 20px auto; height: 320px; border-radius: 20px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.6); border: 1px solid #333; }
+        .banner-slide { position: absolute; inset: 0; opacity: 0; transition: 0.8s ease-in-out; background-size: cover; background-position: center; display: flex; align-items: flex-end; padding: 20px; text-decoration: none; cursor: pointer; }
+        .banner-slide.active { opacity: 1; }
+        .banner-slide::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); }
+        .banner-content { position: relative; z-index: 2; width: 100%; }
+        .banner-content h3 { font-size: 1.2rem; text-shadow: 0 2px 10px rgba(0,0,0,0.8); font-weight: 700; }
+        .banner-content span { font-size: 0.65rem; color: #000; background: var(--gold); padding: 2px 10px; border-radius: 4px; text-transform: uppercase; margin-bottom: 8px; display: inline-block; font-weight: 800; }
+
+        .scroll-row { display: flex; overflow-x: auto; gap: 12px; padding: 0 15px 20px 15px; scrollbar-width: none; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+        .scroll-row::-webkit-scrollbar { display: none; }
+        
+        .card { min-width: 140px; width: 140px; background: var(--card); border-radius: 12px; overflow: hidden; position: relative; border: 1px solid #222; cursor: pointer; flex-shrink: 0; scroll-snap-align: start; transition: 0.3s; }
+        .card:active { transform: scale(0.95); }
+        .card img { width: 100%; height: 190px; object-fit: cover; display: block; }
+        .card-info { padding: 8px; font-size: 0.8rem; text-align: left; background: linear-gradient(to bottom, #1a1a1a, #0b0b0b); }
+        .card-info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eee; }
+        
+        .badge { position: absolute; top: 8px; right: 8px; font-size: 0.6rem; padding: 3px 7px; border-radius: 5px; font-weight: bold; z-index: 5; box-shadow: 0 4px 10px rgba(0,0,0,0.5); text-transform: uppercase; }
+
+        .section-header { padding: 15px; font-weight: bold; color: var(--primary); display: flex; justify-content: space-between; align-items: center; letter-spacing: 0.5px; }
+        .section-header span { font-size: 0.7rem; color: var(--dim); font-weight: 600; text-transform: uppercase; }
+
+        #vip-popup-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); backdrop-filter: blur(15px); z-index: 6000; display: none; align-items: center; justify-content: center; padding: 25px; }
+        .vip-card { background: linear-gradient(145deg, #1f1f1f, #000); border: 1px solid rgba(255, 180, 0, 0.3); border-radius: 30px; width: 100%; max-width: 360px; text-align: center; padding: 40px 25px; position: relative; box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 20px rgba(255, 180, 0, 0.1); }
+        .vip-card i.fa-crown { font-size: 4.5rem; background: var(--gold-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 20px; filter: drop-shadow(0 0 15px rgba(255, 180, 0, 0.4)); }
+        .vip-card h2 { color: #fff; margin-bottom: 12px; font-size: 1.8rem; font-weight: 800; letter-spacing: -0.5px; }
+        .vip-card p { color: var(--dim); margin-bottom: 30px; font-size: 0.95rem; line-height: 1.5; }
+        .vip-close { position: absolute; top: 20px; right: 20px; color: #555; font-size: 1.3rem; cursor: pointer; transition: 0.3s; }
+        .vip-close:hover { color: #fff; }
+
+        /* Premium Coming Soon Popup Styling */
+        #cs-popup-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(12px); z-index: 7000; display: none; align-items: center; justify-content: center; padding: 20px; }
+        .cs-card { background: linear-gradient(145deg, #1a1a1a, #050505); border: 1px solid rgba(220, 20, 60, 0.3); border-radius: 25px; width: 100%; max-width: 320px; text-align: center; padding: 35px 20px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.9); animation: popupScale 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes popupScale { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .cs-card i.fa-clock { font-size: 3.5rem; color: var(--primary); margin-bottom: 20px; filter: drop-shadow(0 0 10px rgba(220, 20, 60, 0.4)); }
+        .cs-card h2 { font-size: 1.5rem; margin-bottom: 10px; color: #fff; }
+        .cs-card p { color: var(--dim); font-size: 0.9rem; line-height: 1.4; margin-bottom: 25px; }
+
+        .page { display: none; padding-bottom: 50px; }
+        .page.active { display: block; animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .admin-section { padding: 25px; margin: 15px; background: rgba(26,26,26,0.5); backdrop-filter: blur(10px); border-radius: 20px; border: 1px solid #333; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        input, select { width: 100%; padding: 14px; margin-bottom: 15px; background: #0f0f0f; border: 1px solid #333; color: #fff; border-radius: 12px; outline: none; transition: 0.3s; font-size: 0.9rem; }
+        input:focus { border-color: var(--primary); box-shadow: 0 0 10px rgba(220, 20, 60, 0.2); }
+        
+        .btn { background: var(--premium-gradient); border: none; padding: 15px; color: #fff; border-radius: 12px; width: 100%; cursor: pointer; font-weight: 700; transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); text-transform: uppercase; letter-spacing: 1px; box-shadow: 0 4px 15px rgba(220, 20, 60, 0.3); }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(220, 20, 60, 0.5); }
+        .btn:active { transform: scale(0.96); }
+        
+        #video-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 2000; display: none; touch-action: none; }
+        #video-player { width: 100%; height: 100%; object-fit: contain; background: #000; }
+        
+        .player-overlay { position: absolute; bottom: 0; left: 0; width: 100%; padding: 30px 20px; background: linear-gradient(transparent, rgba(0,0,0,0.95) 40%, #000); pointer-events: none; transition: opacity 0.4s ease, visibility 0.4s ease; }
+        .player-overlay.hidden { opacity: 0; visibility: hidden; }
+        .player-overlay * { pointer-events: auto; }
+        .video-close-btn { position:absolute; top:25px; right:25px; z-index:2100; color:#fff; cursor:pointer; background: rgba(0,0,0,0.5); width: 45px; height: 45px; display: flex; align-items: center; justify-content: center; border-radius: 50%; transition: opacity 0.4s ease; }
+        .video-close-btn.hidden { opacity: 0; pointer-events: none; }
+        
+        .controls-top { display: flex; align-items: center; justify-content: center; gap: 40px; margin-bottom: 20px; }
+        .controls-top i { font-size: 2.2rem; color: #fff; cursor: pointer; transition: 0.2s; filter: drop-shadow(0 0 5px rgba(0,0,0,0.5)); }
+        .controls-top i:active { transform: scale(0.8); }
+        #play-pause-btn { font-size: 3.5rem; color: var(--primary); }
+
+        .seekbar-container { width: 100%; margin-bottom: 10px; }
+        #seekbar { width: 100%; height: 5px; accent-color: var(--primary); cursor: pointer; }
+        .time-info { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--dim); margin-top: 5px; }
+
+        .ep-pill-container { display: flex; overflow-x: auto; gap: 12px; padding: 10px 0; scrollbar-width: none; }
+        .ep-pill { padding: 10px 20px; background: rgba(255,255,255,0.06); border-radius: 12px; white-space: nowrap; cursor: pointer; border: 1px solid #333; font-size: 0.85rem; transition: 0.3s; }
+        .ep-pill.active { background: var(--premium-gradient); border-color: var(--primary); font-weight: bold; box-shadow: 0 4px 15px rgba(220, 20, 60, 0.4); }
+
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; background: rgba(15, 15, 15, 0.9); backdrop-filter: blur(15px); display: flex; justify-content: space-around; padding: 12px 0; border-top: 1px solid #222; z-index: 99; }
+        .nav-item { text-align: center; color: var(--dim); font-size: 0.7rem; cursor: pointer; transition: 0.3s; }
+        .nav-item i { font-size: 1.3rem; margin-bottom: 3px; display: block; }
+        .nav-item.active { color: var(--primary); text-shadow: 0 0 10px rgba(220, 20, 60, 0.3); }
+        
+        .admin-item { display: flex; justify-content: space-between; align-items: center; background: #151515; padding: 15px; border-radius: 12px; margin-bottom: 10px; border: 1px solid #222; }
+        .admin-btns i { cursor: pointer; margin-left: 20px; transition: 0.2s; font-size: 1.1rem; color: #666; }
+        .admin-btns i:hover { color: var(--primary); }
+
+        #search-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 15px; padding: 15px; }
+        
+        .req-card { background: linear-gradient(135deg, #1a1a1a, #0a0a0a); padding: 18px; border-radius: 15px; border: 1px solid #333; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .req-info b { color: var(--gold); font-size: 0.95rem; }
+
+        .scroll-hint { position: absolute; right: 15px; top: 45%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; color: rgba(255,255,255,0.4); font-size: 0.75rem; pointer-events: none; }
+        .scroll-hint i { font-size: 1.8rem; animation: bounce 2s infinite; }
+    </style>
+</head>
+<body>
+
+    <div id="vip-popup-overlay">
+        <div class="vip-card">
+            <i class="fas fa-times vip-close" onclick="closeVipPopup()"></i>
+            <i class="fas fa-crown"></i>
+            <h2>VIP मेंबर्स के लिए</h2>
+            <p>यह कहानी केवल हमारे VIP सदस्यों के लिए उपलब्ध है। प्रीमियम कहानियों का आनंद लेने के लिए आज ही सदस्यता लें।</p>
+            <button class="btn" style="background: var(--gold-gradient); color: #000; font-weight: 800;" onclick="goToMembership()">अभी अनलॉक करें</button>
+        </div>
+    </div>
+
+    <div id="cs-popup-overlay" onclick="closeCsPopup()">
+        <div class="cs-card" onclick="event.stopPropagation()">
+            <i class="fas fa-clock"></i>
+            <h2>जल्द आ रहा है!</h2>
+            <p>इस कहानी के एपिसोड्स पर काम चल रहा है। कृपया कुछ समय प्रतीक्षा करें।</p>
+            <button class="btn" onclick="closeCsPopup()">ठीक है</button>
+        </div>
+    </div>
+
+    <div id="login-overlay" style="position: fixed; inset: 0; background: rgba(0,0,0,0.95); backdrop-filter: blur(10px); z-index: 5000; display: none; align-items: center; justify-content: center;">
+        <div class="admin-section" style="width: 90%; max-width: 400px; border-color: #444;">
+            <h3 style="margin-bottom: 20px; font-size: 1.5rem;">स्वागत है!</h3>
+            <input type="email" id="user-email-input" placeholder="ईमेल पता दर्ज करें">
+            <button class="btn" onclick="performLogin()">लॉगिन करें</button>
+            <p onclick="closeLogin()" style="text-align: center; margin-top: 20px; color: var(--dim); cursor: pointer; font-size: 0.9rem;">अभी नहीं</p>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <div class="logo" style="margin-bottom: 30px; font-size: 1.8rem;">DP TV</div>
+        <div id="user-info-display" style="font-size: 0.85rem; margin-bottom: 10px; color: var(--gold); background: rgba(255,180,0,0.1); padding: 10px; border-radius: 8px; text-align: center;">नमस्ते, गेस्ट यूज़र</div>
+        <div id="expiry-display" style="font-size: 0.75rem; text-align: center; margin-bottom: 25px; color: #ff4d4d;"></div>
+        <div class="nav-links">
+            <div onclick="showPage('home')"><i class="fas fa-home"></i> होम</div>
+            <div id="admin-link" style="display:none; color: var(--gold)" onclick="showPage('admin')"><i class="fas fa-user-shield"></i> एडमिन पैनल</div>
+            <div onclick="showPage('membership')"><i class="fas fa-crown"></i> मेंबरशिप</div>
+            <div id="login-btn" onclick="openLogin()"><i class="fas fa-sign-in-alt"></i> लॉगिन</div>
+            <div id="logout-btn" style="display:none" onclick="logout()"><i class="fas fa-sign-out-alt"></i> लॉगआउट</div>
+        </div>
+    </div>
+
+    <header>
+        <i class="fas fa-bars" onclick="toggleSidebar()" style="cursor:pointer; font-size: 1.2rem;"></i>
+        <div class="logo">DP TV <span></span></div>
+        <i class="fas fa-search" onclick="showPage('search-page')" style="cursor:pointer; font-size: 1.2rem;"></i>
+    </header>
+
+    <div id="home" class="page active">
+        <div class="banner-container" id="banner-carousel"></div>
+        <div class="section-header">Trending Stories <span>See All</span></div>
+        <div class="scroll-row" id="trending-grid"></div>
+        <div id="genre-sections"></div>
+    </div>
+
+    <div id="search-page" class="page">
+        <div style="padding:15px;">
+            <input type="text" id="search-input" placeholder="कहानियों को खोजें..." oninput="performSearch()" style="margin-bottom: 15px; border-radius: 25px; padding-left: 20px; border: 1px solid #444;">
+            <div id="search-results"></div>
+        </div>
+    </div>
+
+    <div id="admin" class="page">
+        <div class="admin-section">
+            <h3 style="margin-bottom: 15px;">Add New Story</h3>
+            <input type="text" id="st-title" placeholder="Story Name">
+            <input type="text" id="st-banner" placeholder="Banner URL (Landscape)">
+            <input type="text" id="st-thumb" placeholder="Thumbnail URL (Vertical)">
+            <select id="st-genre">
+                <option value="Trending">Trending</option>
+                <option value="Horror">Horror</option>
+                <option value="Action">Action</option>
+                <option value="Romance">Romance</option>
+                <option value="Thriller">Thriller</option>
+            </select>
+            <select id="st-type"><option value="FREE">FREE</option><option value="PAID">PAID (VIP)</option></select>
+            <button class="btn" onclick="addStory()">Save Story</button>
+            <h4 style="margin: 25px 0 15px;">Manage Stories</h4>
+            <div id="manage-stories"></div>
+        </div>
+
+        <div class="admin-section">
+            <h3 style="margin-bottom: 15px;">Manage Episodes</h3>
+            <select id="ep-story-id" onchange="renderAdminEpisodes()"></select>
+            <div id="admin-ep-list"></div>
+            <hr style="border:0; border-top:1px solid #333; margin:20px 0;">
+            <h3>Add Episode</h3>
+            <input type="text" id="ep-title" placeholder="Episode Title">
+            <input type="text" id="ep-url" placeholder="Video M3U8/MP4 URL">
+            <button class="btn" onclick="addEpisode()">Add Episode</button>
+        </div>
+
+        <div class="admin-section" style="border: 1px solid rgba(255, 180, 0, 0.4);">
+            <h3 style="color:var(--gold); margin-bottom: 15px;"><i class="fas fa-bell"></i> Membership Requests</h3>
+            <div id="req-list"></div>
+        </div>
+
+        <div class="admin-section">
+            <h3 style="color:var(--gold); margin-bottom: 15px;">Active VIP Users</h3>
+            <div id="vip-user-list"></div>
+        </div>
+
+        <div class="admin-section">
+            <h3 style="color:var(--gold); margin-bottom: 15px;">Membership Settings</h3>
+            <input type="text" id="adm-qr-url" placeholder="QR Code URL">
+            <input type="text" id="adm-price" placeholder="Price (₹99)">
+            <button class="btn" style="background: var(--gold-gradient); color:#000" onclick="saveMembershipSettings()">Update Membership</button>
+        </div>
+    </div>
+
+    <div id="membership" class="page" style="text-align: center; padding: 30px 20px;">
+        <i class="fas fa-crown" style="font-size: 4rem; background: var(--gold-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 15px; filter: drop-shadow(0 0 15px rgba(255, 180, 0, 0.3));"></i>
+        <h2 style="font-size: 2rem; margin-bottom: 10px;">Get VIP Access</h2>
+        <p style="color: var(--dim); margin-bottom: 30px;">प्रीमियम कहानियों का बिना किसी विज्ञापन के आनंद लें।</p>
+        <div class="admin-section" style="background: linear-gradient(145deg, #1a1a1a, #000); border-color: #333;">
+            <p id="user-price-display" style="font-size: 2rem; font-weight: 800; color:var(--gold); margin-bottom: 10px;">₹99</p>
+            <img id="user-qr-display" src="" alt="Payment QR" style="width: 100%; max-width: 240px; background: #fff; padding: 15px; border-radius: 15px; margin: 0 auto 25px; display: block; box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+            <p style="font-size: 0.9rem; color: var(--dim); line-height: 1.5;">QR कोड स्कैन करके भुगतान करें और स्क्रीनशॉट एडमिन को भेजें।</p>
+            <button class="btn" style="margin-top:25px; background: #0088cc;" onclick="requestMembership()"><i class="fab fa-telegram-plane"></i> Telegram Screenshot</button>
+        </div>
+    </div>
+
+    <div id="video-modal">
+        <div class="video-close-btn" onclick="closeVideo()"><i class="fas fa-times fa-lg"></i></div>
+        <div class="scroll-hint"><i class="fas fa-chevron-up"></i><span>अगला एपिसोड</span></div>
+        <video id="video-player" playsinline preload="auto"></video>
+        <div class="player-overlay">
+            <h3 id="p-title" style="margin-bottom: 15px; font-size: 1.2rem; font-weight: 700;">Loading...</h3>
+            <div class="seekbar-container">
+                <input type="range" id="seekbar" value="0" step="0.1">
+                <div class="time-info"><span id="current-time">0:00</span><span id="duration-time">0:00</span></div>
+            </div>
+            <div class="controls-top">
+                <i class="fas fa-backward-step" onclick="jumpEpisode(-1)"></i>
+                <i class="fas fa-circle-play" id="play-pause-btn" onclick="togglePlay()"></i>
+                <i class="fas fa-forward-step" onclick="jumpEpisode(1)"></i>
+            </div>
+            <div class="ep-pill-container" id="p-eps"></div>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <div class="nav-item active" onclick="showPage('home')"><i class="fas fa-home"></i>Home</div>
+        <div class="nav-item" onclick="showPage('membership')"><i class="fas fa-crown"></i>VIP</div>
+        <div class="nav-item" onclick="toggleSidebar()"><i class="fas fa-bars"></i>Menu</div>
+    </nav>
+
+    <script>
+        const ADMIN_EMAIL = "itsdpbhai@gmail.com";
+        let user = JSON.parse(localStorage.getItem('sw_user')) || { email: '', membership: 'FREE', isAdmin: false, expiry: null };
+        let stories = JSON.parse(localStorage.getItem('sw_stories')) || [];
+        let episodes = JSON.parse(localStorage.getItem('sw_episodes')) || [];
+        let settings = JSON.parse(localStorage.getItem('sw_settings')) || { qr: 'https://via.placeholder.com/200?text=QR+Code', price: '₹99' };
+        let requests = JSON.parse(localStorage.getItem('sw_requests')) || [];
+        let hlsPlayer = null, bannerTimer = null, currentSlideIndex = 0;
+
+        const video = document.getElementById('video-player'), seekbar = document.getElementById('seekbar'), 
+              currentTimeEl = document.getElementById('current-time'), durationTimeEl = document.getElementById('duration-time'), 
+              playPauseBtn = document.getElementById('play-pause-btn');
+
+        // Check for Membership Expiry on load
+        function checkExpiryStatus() {
+            if(user.email && user.membership === 'VIP' && !user.isAdmin) {
+                if(user.expiry && new Date().getTime() > user.expiry) {
+                    alert("आपकी मेंबरशिप समाप्त हो गई है!");
+                    user.membership = 'FREE';
+                    user.expiry = null;
+                    localStorage.setItem('sw_user', JSON.stringify(user));
+                    const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
+                    if(allUsers[user.email]) {
+                        allUsers[user.email].membership = 'FREE';
+                        allUsers[user.email].expiry = null;
+                        localStorage.setItem('sw_all_users', JSON.stringify(allUsers));
+                    }
+                }
+            }
+        }
+        checkExpiryStatus();
+
+        // Logic for swipe gestures and control visibility
+        let touchStartY = 0;
+        document.getElementById('video-modal').addEventListener('touchstart', e => { touchStartY = e.changedTouches[0].screenY; });
+        document.getElementById('video-modal').addEventListener('touchend', e => { if (Math.abs(touchStartY - e.changedTouches[0].screenY) > 100) (touchStartY - e.changedTouches[0].screenY > 0) ? jumpEpisode(1) : jumpEpisode(-1); });
+
+        document.getElementById('video-modal').addEventListener('click', (e) => {
+            const overlay = document.querySelector('.player-overlay');
+            const closeBtn = document.querySelector('.video-close-btn');
+            if (e.target.id === 'video-modal' || e.target.id === 'video-player') {
+                overlay.classList.toggle('hidden');
+                closeBtn.classList.toggle('hidden');
+            }
+        });
+
+        function performLogin() {
+            const email = document.getElementById('user-email-input').value;
+            if(!email.includes('@')) return alert("Enter valid email");
+            
+            let existingMembership = 'FREE';
+            let existingExpiry = null;
+            const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
+            if(allUsers[email]) {
+                existingMembership = allUsers[email].membership;
+                existingExpiry = allUsers[email].expiry;
+            }
+            
+            user = { email, membership: (email === ADMIN_EMAIL ? 'VIP' : existingMembership), isAdmin: (email === ADMIN_EMAIL), expiry: existingExpiry };
+            localStorage.setItem('sw_user', JSON.stringify(user));
+            location.reload();
+        }
+
+        function logout() { localStorage.removeItem('sw_user'); location.reload(); }
+        function openLogin() { document.getElementById('login-overlay').style.display='flex'; }
+        function closeLogin() { document.getElementById('login-overlay').style.display='none'; }
+        function closeVipPopup() { document.getElementById('vip-popup-overlay').style.display = 'none'; }
+        
+        // Added Coming Soon Close function
+        function closeCsPopup() { document.getElementById('cs-popup-overlay').style.display = 'none'; }
+        
+        function goToMembership() { closeVipPopup(); showPage('membership'); }
+
+        function requestMembership() {
+            if(!user.email) return openLogin();
+            if(user.membership === 'VIP') return alert("Already VIP!");
+            
+            if(!requests.find(r => r.email === user.email)) {
+                requests.push({ email: user.email, time: new Date().toLocaleString() });
+                localStorage.setItem('sw_requests', JSON.stringify(requests));
+                render(); 
+            }
+            window.open('https://t.me/The_Story_Seller');
+        }
+
+        function approveMember(email) {
+            if(confirm("Approve 30 Days membership for " + email + "?")) {
+                const expiryDate = new Date().getTime() + (30 * 24 * 60 * 60 * 1000); // 30 Days from now
+                const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
+                allUsers[email] = { membership: 'VIP', expiry: expiryDate };
+                localStorage.setItem('sw_all_users', JSON.stringify(allUsers));
+
+                if(user.email === email) { 
+                    user.membership = 'VIP'; 
+                    user.expiry = expiryDate;
+                    localStorage.setItem('sw_user', JSON.stringify(user)); 
+                }
+
+                requests = requests.filter(r => r.email !== email);
+                localStorage.setItem('sw_requests', JSON.stringify(requests));
+                render();
+                alert(email + " is now a VIP Member for 30 days!");
+            }
+        }
+
+        function cancelMembership(email) {
+            if(confirm("Cancel membership for " + email + "?")) {
+                const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
+                if(allUsers[email]) {
+                    allUsers[email].membership = 'FREE';
+                    allUsers[email].expiry = null;
+                    localStorage.setItem('sw_all_users', JSON.stringify(allUsers));
+                }
+                if(user.email === email) {
+                    user.membership = 'FREE';
+                    user.expiry = null;
+                    localStorage.setItem('sw_user', JSON.stringify(user));
+                }
+                render();
+                alert("Membership cancelled for " + email);
+            }
+        }
+
+        function addStory() {
+            const title = document.getElementById('st-title').value;
+            const banner = document.getElementById('st-banner').value;
+            const thumb = document.getElementById('st-thumb').value;
+            const genre = document.getElementById('st-genre').value;
+            const type = document.getElementById('st-type').value;
+            if(!title || !thumb) return alert("Title and Thumb required");
+            stories.push({ id: Date.now(), title, banner: banner || thumb, thumb, genre, type });
+            save();
+        }
+
+        function editStory(id) {
+            const s = stories.find(st => st.id === id);
+            const t = prompt("Edit Title:", s.title);
+            const b = prompt("Edit Banner (Landscape URL):", s.banner);
+            const th = prompt("Edit Thumb (Horizontal URL):", s.thumb);
+            const g = prompt("Edit Category:", s.genre || "Trending");
+            if(t) { s.title = t; s.banner = b; s.thumb = th; s.genre = g; save(); }
+        }
+
+        function toggleStoryType(id) {
+            const s = stories.find(st => st.id === id);
+            if(s) { s.type = (s.type === 'PAID') ? 'FREE' : 'PAID'; save(); }
+        }
+
+        function addEpisode() {
+            const sId = document.getElementById('ep-story-id').value, t = document.getElementById('ep-title').value, u = document.getElementById('ep-url').value;
+            if(!sId || !u) return alert("Select Story and Link");
+            episodes.push({ id: Date.now(), storyId: sId, title: t, url: u });
+            save();
+        }
+
+        function save() { 
+            localStorage.setItem('sw_stories', JSON.stringify(stories)); 
+            localStorage.setItem('sw_episodes', JSON.stringify(episodes)); 
+            render(); 
+            renderAdminEpisodes(); 
+        }
+
+        function renderBanner() {
+            const cont = document.getElementById('banner-carousel'), latest = [...stories].reverse().slice(0, 5);
+            if(latest.length === 0) { 
+                cont.innerHTML = `<div class="banner-slide active" style="background-image:url('https://images.unsplash.com/photo-1614850523296-d8c1af93d400?w=800')"><div class="banner-content"><h3>प्रीमियम कहानियों का सागर</h3></div></div>`; 
+                return; 
+            }
+            cont.innerHTML = latest.map((s, i) => `
+                <div class="banner-slide ${i===0?'active':''}" style="background-image:url('${s.thumb}')" onclick="openStory(${s.id})">
+                    <div class="banner-content">
+                        <span>NEW</span>
+                        <h3>${s.title}</h3>
+                    </div>
+                </div>`).join('');
+            currentSlideIndex = 0;
+            if(bannerTimer) clearInterval(bannerTimer);
+            bannerTimer = setInterval(() => {
+                const slides = document.querySelectorAll('.banner-slide');
+                if(slides.length < 2) return;
+                slides[currentSlideIndex].classList.remove('active');
+                currentSlideIndex = (currentSlideIndex + 1) % slides.length;
+                slides[currentSlideIndex].classList.add('active');
+            }, 5000);
+        }
+
+        function render() {
+            renderBanner();
+            document.getElementById('trending-grid').innerHTML = stories.filter(s => s.genre === 'Trending').map(s => `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}; color:${s.type==='PAID'?'#000':'#fff'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`).join('');
+            const genres = ["Horror", "Action", "Romance", "Thriller"];
+            document.getElementById('genre-sections').innerHTML = genres.map(g => {
+                const gs = stories.filter(s => s.genre === g);
+                return gs.length ? `<div class="section-header">${g} Stories <span>सब देखें</span></div><div class="scroll-row">${gs.map(s => `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}; color:${s.type==='PAID'?'#000':'#fff'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`).join('')}</div>` : '';
+            }).join('');
+
+            if(user.isAdmin) {
+                document.getElementById('admin-link').style.display = 'flex';
+                document.getElementById('ep-story-id').innerHTML = stories.map(s => `<option value="${s.id}">${s.title}</option>`).join('');
+                document.getElementById('manage-stories').innerHTML = stories.map(s => `<div class="admin-item"><span>${s.title}</span><div class="admin-btns"><i class="fas ${s.type === 'PAID' ? 'fa-lock' : 'fa-lock-open'}" style="color:${s.type === 'PAID' ? 'var(--gold)' : '#555'}" onclick="toggleStoryType(${s.id})"></i><i class="fas fa-edit" onclick="editStory(${s.id})"></i><i class="fas fa-trash" onclick="if(confirm('Delete?')){stories=stories.filter(x=>x.id!=${s.id});save();}"></i></div></div>`).join('');
+                
+                const reqs = document.getElementById('req-list');
+                reqs.innerHTML = requests.map(r => `<div class="req-card"><div><b style="color:#fff">${r.email}</b><br><small style="color:var(--dim)">${r.time}</small></div><i class="fas fa-check-circle" style="color:var(--gold); font-size:1.8rem; cursor:pointer" onclick="approveMember('${r.email}')"></i></div>`).join('') || "<p style='color:#555; text-align:center'>No requests</p>";
+
+                const vipUsersList = document.getElementById('vip-user-list');
+                const allUsers = JSON.parse(localStorage.getItem('sw_all_users')) || {};
+                let vipHtml = "";
+                for(let email in allUsers) {
+                    if(allUsers[email].membership === 'VIP' && email !== ADMIN_EMAIL) {
+                        const expStr = allUsers[email].expiry ? new Date(allUsers[email].expiry).toLocaleDateString() : 'N/A';
+                        vipHtml += `<div class="admin-item"><div><b>${email}</b><br><small style="color:var(--gold)">Expires: ${expStr}</small></div><i class="fas fa-times-circle" style="color:#ff4d4d; cursor:pointer" onclick="cancelMembership('${email}')"></i></div>`;
+                    }
+                }
+                vipUsersList.innerHTML = vipHtml || "<p style='color:#555; text-align:center'>No VIP users</p>";
+            }
+
+            document.getElementById('user-qr-display').src = settings.qr;
+            document.getElementById('user-price-display').innerText = settings.price;
+
+            if(user.email) { 
+                document.getElementById('user-info-display').innerHTML = `<i class="fas fa-user-circle"></i> नमस्ते, ${user.email.split('@')[0]} (${user.membership})`; 
+                if(user.membership === 'VIP' && user.expiry) {
+                    document.getElementById('expiry-display').innerText = "समाप्ति: " + new Date(user.expiry).toLocaleDateString();
+                } else {
+                    document.getElementById('expiry-display').innerText = "";
+                }
+                document.getElementById('login-btn').style.display = 'none'; 
+                document.getElementById('logout-btn').style.display = 'flex'; 
+            }
+        }
+
+        function openStory(id) {
+            const st = stories.find(s => s.id == id);
+            if(st.type === 'PAID' && user.membership !== 'VIP') return document.getElementById('vip-popup-overlay').style.display = 'flex';
+            const stEps = episodes.filter(e => e.storyId == id);
+            
+            // Updated: Premium Coming Soon Popup Trigger
+            if(!stEps.length) return document.getElementById('cs-popup-overlay').style.display = 'flex';
+            
+            document.getElementById('p-title').innerText = st.title;
+            document.getElementById('video-modal').style.display = 'block';
+            document.getElementById('p-eps').innerHTML = stEps.map((e, i) => `<div class="ep-pill ${i===0?'active':''}" id="ep-pill-${i}" onclick="playSource('${e.url}', this, ${i})">${e.title || 'Part '+(i+1)}</div>`).join('');
+            playSource(stEps[0].url, null, 0);
+        }
+
+        function playSource(url, el, index) {
+            window.currentEpIndex = index;
+            if(el) { document.querySelectorAll('.ep-pill').forEach(p => p.classList.remove('active')); el.classList.add('active'); el.scrollIntoView({ behavior: 'smooth', inline: 'center' }); }
+            if (url.includes('.m3u8') && Hls.isSupported()) { if (hlsPlayer) hlsPlayer.destroy(); hlsPlayer = new Hls(); hlsPlayer.loadSource(url); hlsPlayer.attachMedia(video); hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => video.play()); } 
+            else { video.src = url; video.play(); }
+            playPauseBtn.className = "fas fa-pause-circle";
+        }
+
+        function togglePlay() { video.paused ? (video.play(), playPauseBtn.className="fas fa-pause-circle") : (video.pause(), playPauseBtn.className="fas fa-play-circle"); }
+        function jumpEpisode(d) { const p = document.querySelectorAll('.ep-pill'); let n = window.currentEpIndex + d; if(n >= 0 && n < p.length) p[n].click(); }
+        video.ontimeupdate = () => { if(!isNaN(video.duration)) { seekbar.max = video.duration; seekbar.value = video.currentTime; currentTimeEl.innerText = formatTime(video.currentTime); durationTimeEl.innerText = formatTime(video.duration); } };
+        seekbar.oninput = () => { video.currentTime = seekbar.value; };
+        function formatTime(s) { let m = Math.floor(s/60), sc = Math.floor(s%60); return `${m}:${sc<10?'0':''}${sc}`; }
+        function closeVideo() { document.getElementById('video-modal').style.display='none'; video.pause(); }
+        function showPage(id) { document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById(id).classList.add('active'); document.getElementById('sidebar').classList.remove('active'); window.scrollTo(0,0); }
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); }
+        function renderAdminEpisodes() { const sId = document.getElementById('ep-story-id').value; const cont = document.getElementById('admin-ep-list'); if(!sId) return; cont.innerHTML = episodes.filter(e => e.storyId == sId).map(e => `<div class="admin-item"><span>${e.title}</span><i class="fas fa-trash" onclick="episodes=episodes.filter(x=>x.id!=${e.id});save();"></i></div>`).join('') || "No episodes"; }
+        function saveMembershipSettings() { settings.qr = document.getElementById('adm-qr-url').value; settings.price = document.getElementById('adm-price').value; localStorage.setItem('sw_settings', JSON.stringify(settings)); alert("Updated!"); render(); }
+
+        function performSearch() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            const results = stories.filter(s => s.title.toLowerCase().includes(query));
+            document.getElementById('search-results').innerHTML = results.map(s => `<div class="card" onclick="openStory(${s.id})"><span class="badge" style="background:${s.type==='PAID'?'var(--gold)':'var(--primary)'}">${s.type}</span><img src="${s.thumb}"><div class="card-info"><b>${s.title}</b></div></div>`).join('');
+        }
+
+        render();
+    </script>
+</body>
+</html>
